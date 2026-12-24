@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Kit vi xử lý ATmega324P</title>
+<meta name="claude:search" content="Mô phỏng kit thí nghiệm vi xử lý ATmega324P chạy trên trình duyệt. Người dùng kéo dây nối các header J5–J86, viết hợp ngữ AVR hoặc nạp file .hex, rồi quan sát LED, LED 7 đoạn, LCD, LED ma trận, bàn phím, ADC, UART trên bo mạch xanh. Có máy hiện sóng 2 kênh, VOM, terminal nối tiếp, gỡ lỗi từng lệnh và các bài LAB 1–5 dựng sẵn, thẻ SD, servo, siêu âm, động cơ bước. AVR simulator, virtual lab, oscilloscope.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Kit vi xử lý ATmega324P</h1>
+  <label class="lab"><span>Bài</span><select id="lab"></select></label>
+  <div class="run">
+    <button id="burn" class="pri">Nạp và chạy</button>
+    <button id="play">Tạm dừng</button>
+    <button id="step" title="Chạy một lệnh">Bước</button>
+    <button id="over" title="Chạy hết CALL/RCALL">Bước qua</button>
+    <button id="rst">Reset</button>
+    <label class="spd"><span>Tốc độ</span><select id="speed"><option value="1">Thời gian thực</option><option value="0.1">Chậm 10 lần</option><option value="0.01">Chậm 100 lần</option><option value="0.001">Chậm 1000 lần</option><option value="0.0001">Chậm 10 000 lần</option></select></label>
+  </div>
+  <output id="stat"></output>
+</header>
+<main>
+  <section class="kit" aria-label="Kit thí nghiệm">
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Loại dây"><button id="w1" aria-pressed="true">Dây đơn</button><button id="w8" aria-pressed="false">Cáp 8 dây</button></div>
+      <button id="undo">Hoàn tác</button><button id="clr">Gỡ hết dây</button>
+      <button id="logic" aria-pressed="false">Mức logic</button><button id="ghost" aria-pressed="false">Làm mờ dây</button><button id="bounce" aria-pressed="true">Rung phím</button>
+      <div class="zoom"><button id="zo" aria-label="Thu nhỏ">−</button><button id="zf">Vừa khung</button><button id="zi" aria-label="Phóng to">+</button></div>
+    </div>
+    <div class="view" id="view" tabindex="0" aria-label="Bo mạch, kéo từ chân này sang chân kia để cắm dây"><div class="board" id="board"><div id="pcb"></div><canvas id="cv"></canvas><svg id="wires" fill="none" stroke-linecap="round"></svg></div></div>
+    <div class="info"><p id="hint">Kéo từ chân này sang chân kia để cắm dây. Bấm vào dây để chọn rồi nhấn Delete để gỡ. Xoay núm VR1 bằng cách kéo lên xuống.</p><div id="diag" aria-live="polite"></div></div>
+  </section>
+
+  <div class="split" id="split" title="Kéo để chia lại chiều cao"></div>
+  <section class="inst" aria-label="Dụng cụ đo">
+    <div class="tabs" data-g="inst"><button data-t="scope" aria-selected="true">Máy hiện sóng</button><button data-t="term">Terminal</button><button data-t="vom">VOM</button><button data-t="env">Linh kiện</button><button data-t="mod">Module ngoài</button><button data-t="wire">Dây nối</button></div>
+    <div class="pane scope" data-p="scope">
+      <div class="crt"><canvas id="scr"></canvas></div>
+      <div class="meas" id="meas"></div>
+      <div class="knobs" id="knobs"></div>
+    </div>
+    <div class="pane term" data-p="term" hidden>
+      <div class="tbar"><label><input type="checkbox" id="plug" checked> Cắm cáp USB-Serial</label><label>Baud <select id="baud"><option>2400</option><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label><label>Parity <select id="par"><option value="0">None</option><option value="2">Even</option><option value="1">Odd</option></select></label><label><input type="checkbox" id="hex"> HEX</label><button id="tclr">Xóa</button></div>
+      <pre id="rx" tabindex="0" aria-label="Dữ liệu nhận, gõ phím ở đây để gửi từng ký tự"></pre>
+      <form id="tx"><input id="txs" placeholder="Nhập rồi Enter để gửi" autocomplete="off" aria-label="Dữ liệu gửi"><label><input type="checkbox" id="crlf"> thêm CR LF</label><button>Gửi</button></form>
+    </div>
+    <div class="pane vom" data-p="vom" hidden>
+      <div class="meter"><output id="vd">0,000</output><span id="vu">V</span></div>
+      <div class="vctl"><div class="seg" role="group" aria-label="Thang đo"><button id="vV" aria-pressed="true">Đo áp DC</button><button id="vO" aria-pressed="false">Đo thông mạch</button></div>
+      <button id="vr">Cắm que đỏ</button><button id="vb">Cắm que đen</button><p id="vn"></p></div>
+    </div>
+    <div class="pane env" data-p="env" hidden id="env"></div>
+    <div class="pane env mod" data-p="mod" hidden id="mod"></div>
+    <div class="pane wire" data-p="wire" hidden>
+      <form id="addw"><select id="wa" aria-label="Từ chân"></select><select id="wb" aria-label="Đến chân"></select><button>Nối</button></form>
+      <div id="wl"></div>
+    </div>
+  </section>
+
+  <section class="code" aria-label="Chương trình">
+    <div class="tabs" data-g="code"><button data-t="src" aria-selected="true">Code</button><button data-t="reg">Thanh ghi</button><button data-t="guide">Hướng dẫn bài</button></div>
+    <div class="pane src" data-p="src">
+      <div class="tbar"><button id="open">Mở .asm / .hex</button><button id="sv">Lưu bài</button><button id="copy">Chép code</button><button id="hexout">Chép .hex</button><button id="back" hidden>Về code .asm</button><input type="file" id="file" accept=".asm,.hex,.inc,.txt" hidden></div>
+      <form id="svf" class="tbar" hidden><input id="svn" maxlength="60" placeholder="Tên bài, ví dụ: Đèn giao thông" aria-label="Tên bài"><button>Lưu</button></form>
+      <div class="ed" id="ed"><div id="gut"></div><div class="body"><pre id="hl" aria-hidden="true"></pre><textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Mã hợp ngữ"></textarea></div></div>
+      <div class="out" id="out"></div>
+      <details class="fuse"><summary id="fs"></summary><div><label><input type="checkbox" id="jtag" checked> JTAGEN (kit nạp bằng JTAG, chiếm PC2–PC5)</label><label>Xung nhịp <select id="clk"><option value="8e6">Thạch anh 8 MHz</option><option value="1e6">8 MHz, CKDIV8 = 1 MHz</option></select></label><label>Vùng boot <select id="bsz"><option value="0">2048 word (0x3800)</option><option value="1">1024 word (0x3C00)</option><option value="2">512 word (0x3E00)</option><option value="3">256 word (0x3F00)</option></select></label><label><input type="checkbox" id="brst"> BOOTRST (reset nhảy vào vùng boot)</label></div></details>
+    </div>
+    <div class="pane reg" data-p="reg" hidden id="reg"></div>
+    <div class="pane guide" data-p="guide" hidden id="guide"></div>
+  </section>
+</main>
+<script src="font.js"></script><script src="defs.js"></script><script src="core.js"></script><script src="asm.js"></script><script src="mods.js"></script><script src="kit.js"></script><script src="labs.js"></script><script src="board.js"></script><script src="scope.js"></script><script src="app.js"></script>
+</body>
+</html>
