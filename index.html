@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Kit vi xử lý ATmega324P</title>
-<meta name="claude:search" content="Mô phỏng kit thí nghiệm vi xử lý ATmega324P chạy trên trình duyệt. Người dùng kéo dây nối các header J5–J86, viết hợp ngữ AVR hoặc nạp file .hex, rồi quan sát LED, LED 7 đoạn, LCD, LED ma trận, bàn phím, ADC, UART trên bo mạch xanh. Có máy hiện sóng 2 kênh, VOM, terminal nối tiếp, gỡ lỗi từng lệnh và các bài LAB 1–5 dựng sẵn, thẻ SD, servo, siêu âm, động cơ bước. AVR simulator, virtual lab, oscilloscope.">
+<meta name="claude:search" content="Mô phỏng kit thí nghiệm vi xử lý ATmega324P chạy trên trình duyệt. Người dùng kéo dây nối các header J5–J86, viết hợp ngữ AVR hoặc nạp file .hex, rồi quan sát LED, LED 7 đoạn, LCD, LED ma trận, bàn phím, ADC, UART trên bo mạch xanh. Có máy hiện sóng 2 kênh, VOM, terminal nối tiếp, gỡ lỗi từng lệnh và các bài LAB 1–5 dựng sẵn, chế độ thi thử bốc đề, đếm giờ, tự chấm, thẻ SD, servo, siêu âm, động cơ bước. AVR simulator, virtual lab, oscilloscope.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -61,9 +61,9 @@
   </section>
 
   <section class="code" aria-label="Chương trình">
-    <div class="tabs" data-g="code"><button data-t="src" aria-selected="true">Code</button><button data-t="reg">Thanh ghi</button><button data-t="guide">Hướng dẫn bài</button></div>
+    <div class="tabs" data-g="code"><button data-t="src" aria-selected="true">Code</button><button data-t="reg">Thanh ghi</button><button data-t="guide">Hướng dẫn bài</button><button data-t="exam" id="extab">Thi thử</button></div>
     <div class="pane src" data-p="src">
-      <div class="tbar"><button id="open">Mở .asm / .hex</button><button id="sv">Lưu bài</button><button id="copy">Chép code</button><button id="hexout">Chép .hex</button><button id="back" hidden>Về code .asm</button><input type="file" id="file" accept=".asm,.hex,.inc,.txt" hidden></div>
+      <div class="tbar"><button id="open" title="Mở file .asm, .hex hoặc bài đã xuất (.json)">Mở file</button><button id="sv" title="Lưu trong trình duyệt này">Lưu bài</button><button id="exp" title="Tải bài về máy: gồm code, dây nối và jumper">Xuất bài</button><button id="copy">Chép code</button><button id="hexout">Chép .hex</button><button id="back" hidden>Về code .asm</button><input type="file" id="file" accept=".asm,.hex,.inc,.txt,.json" hidden></div>
       <form id="svf" class="tbar" hidden><input id="svn" maxlength="60" placeholder="Tên bài, ví dụ: Đèn giao thông" aria-label="Tên bài"><button>Lưu</button></form>
       <div class="ed" id="ed"><div id="gut"></div><div class="body"><pre id="hl" aria-hidden="true"></pre><textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Mã hợp ngữ"></textarea></div></div>
       <div class="out" id="out"></div>
@@ -71,8 +71,9 @@
     </div>
     <div class="pane reg" data-p="reg" hidden id="reg"></div>
     <div class="pane guide" data-p="guide" hidden id="guide"></div>
+    <div class="pane guide exam" data-p="exam" hidden id="exam"></div>
   </section>
 </main>
-<script src="font.js"></script><script src="defs.js"></script><script src="core.js"></script><script src="asm.js"></script><script src="mods.js"></script><script src="kit.js"></script><script src="labs.js"></script><script src="board.js"></script><script src="scope.js"></script><script src="app.js"></script>
+<script src="font.js"></script><script src="defs.js"></script><script src="core.js"></script><script src="asm.js"></script><script src="mods.js"></script><script src="kit.js"></script><script src="labs.js"></script><script src="board.js"></script><script src="scope.js"></script><script src="exam.js"></script><script src="app.js"></script>
 </body>
 </html>
