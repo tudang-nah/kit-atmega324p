@@ -118,11 +118,11 @@ function env() {
   if (tab.inst !== 'env') return; const E = kit.env, sl = (id, n) => `<label class="sl"><div><span>${n}</span><span class="val" id="v_${id}"></span></div><input type="range" min="0" max="1000" id="s_${id}"></label>`;
   $('env').innerHTML = `<div><h3>Biến trở, cảm biến</h3>${sl('vr1', 'VR1')}${sl('vr2', 'VR2')}${sl('temp', 'Nhiệt độ')}${sl('light', 'Ánh sáng')}<div class="row"><label>Cảm biến nhiệt <select id="sen"><option value="9701">MCP9701 (19,5 mV/°C)</option><option value="9700">MCP9700 (10 mV/°C)</option></select></label></div></div>
   <div><h3>Nút nhấn và DIP switch</h3><div class="row touch" id="qs">${[7, 6, 5, 4, 3, 2, 1, 0].map(i => `<button data-s="SW${i}">SW${i}</button>`).join('')}</div><div class="row" style="margin-top:8px">${[7, 6, 5, 4, 3, 2, 1, 0].map(i => `<button data-dip="${i}" aria-pressed="${!!((kit.dip >> i) & 1)}" aria-label="DIP ${i}">${i}</button>`).join('')}</div><h3 style="margin-top:12px">Jumper cấp nguồn</h3><div class="row">${Object.entries(JN).map(([k, n]) => `<button data-j="${k}" aria-pressed="${kit.jmp[k]}">${n}</button>`).join('')}</div><div class="row" style="margin-top:6px"><label>J3, cấp AREF <select id="j3"><option value="OFF">Không cắm</option><option value="5V">5V</option><option value="VADJ">VADJ</option></select></label></div></div>
-  <div><h3>Động cơ DC</h3><div class="row"><canvas id="mot" width="236" height="236"></canvas><div><b class="val" id="rpm"></b><br>Encoder 330 xung/vòng (giả định)</div></div><h3 style="margin-top:10px">RTC MCP79401, buzzer</h3><div class="row"><span class="val" id="rtc"></span><button id="snd" aria-pressed="${!!sound}">Tiếng buzzer</button></div></div>`;
+  <div><h3>Động cơ DC</h3><div class="row"><canvas id="mot" width="236" height="236"></canvas><div><b class="val" id="rpm"></b><br>Encoder 330 xung/vòng (giả định)</div></div><h3 style="margin-top:10px">RTC MCP79401</h3><div class="row"><span class="val" id="rtc"></span></div></div>`;
   $('sen').value = E.sensor; $('j3').value = kit.jmp.J3; $('s_vr1').value = E.vr1 * 1000; $('s_vr2').value = E.vr2 * 1000; $('s_temp').value = (E.temp + 10) / 110 * 1000; $('s_light').value = E.light * 1000;
   $('s_vr1').oninput = e => pot('vr1', e.target.value / 1000); $('s_vr2').oninput = e => pot('vr2', e.target.value / 1000); $('s_temp').oninput = e => { E.temp = Math.round((e.target.value / 1000 * 110 - 10) * 10) / 10; kit.refreshAnalog(); envVals(); }; $('s_light').oninput = e => { E.light = e.target.value / 1000; kit.refreshAnalog(); envVals(); }; $('sen').onchange = e => { E.sensor = e.target.value; kit.refreshAnalog(); envVals(); }; $('j3').onchange = e => { kit.setJmp('J3', e.target.value); save(); };
   $('qs').querySelectorAll('button').forEach(b => { b.onpointerdown = e => { b.setPointerCapture(e.pointerId); kit.press(b.dataset.s, true, running); b.setAttribute('aria-pressed', true); }; b.onpointerup = b.onpointercancel = () => { kit.press(b.dataset.s, false, running); b.setAttribute('aria-pressed', false); }; b.onkeydown = e => { if (e.key === ' ' && !e.repeat) kit.press(b.dataset.s, true, running); }; b.onkeyup = e => { if (e.key === ' ') kit.press(b.dataset.s, false, running); }; });
-  $('snd').onclick = () => { if (sound) { sound.c.close(); sound = null; } else { try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.type = 'square'; g.gain.value = 0; o.connect(g).connect(c.destination); o.start(); sound = { c, o, g }; } catch { say('Trình duyệt không cho phát tiếng.'); } } $('snd').setAttribute('aria-pressed', !!sound); }; envVals();
+  envVals();
 }
 $('env').addEventListener('click', e => { const d = e.target.dataset; if (d.dip) { kit.setDip(kit.dip ^ (1 << d.dip)); env(); save(); } if (d.j) { kit.setJmp(d.j, !kit.jmp[d.j]); env(); save(); } });
 function envVals() { const V = n => kit.D.get(n).an().toFixed(2).replace('.', ',') + ' V'; if (!$('v_vr1')) return; $('v_vr1').textContent = V('VR1'); $('v_vr2').textContent = V('VR2'); $('v_temp').textContent = `${kit.env.temp.toFixed(1).replace('.', ',')} °C, ${V('TEMP')}`; $('v_light').textContent = V('PHOTO'); $('s_vr1').value = kit.env.vr1 * 1000; $('s_vr2').value = kit.env.vr2 * 1000; }
@@ -224,12 +224,25 @@ function restore(s) { try { if (!s || s.v !== 1) return false; loadLab(s.lab, { 
 /* ---------- Vòng lặp chính ---------- */
 let last = 0, ld = 0, lr = 0, lv = 0, ls = 0, sc = 0, st = 0; const all = [...kit.bl, ...kit.ld, ...kit.sg, ...kit.mx]; let lt0 = 0;
 function lamps(snapNow) { const t = cpu.cyc, dt = (t - lt0) / cpu.hz, k = snapNow || dt > .2 ? 1 : 1 - Math.exp(-dt / 0.035); if (dt <= 0 && !snapNow) return; for (const l of all) { const b = snapNow ? (l.take(lt0, t), l.on) : l.take(lt0, t); l.v += (b - l.v) * k; } lt0 = t; }
+// tiếng buzzer: mức 1 đứng yên -> 2,3 kHz (buzzer tự dao động); xung -> đúng tần số xung
+let sndOn = true, bzc = 0; try { sndOn = localStorage.getItem('vxl-tieng') !== '0'; } catch { /* mặc định bật */ }
+function sndStart() { if (!sndOn) return; if (sound) { if (sound.c.state === 'suspended') sound.c.resume(); return; } try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = 2300; g.gain.value = 0; o.connect(g).connect(c.destination); o.start(); sound = { c, o, g }; } catch { say('Trình duyệt không cho phát tiếng.'); } }
+function sndMute() { if (sound) sound.g.gain.setTargetAtTime(0, sound.c.currentTime, .002); }
+for (const e of ['pointerup', 'keydown']) addEventListener(e, sndStart, true); // trình duyệt chỉ cho phát tiếng sau khi có thao tác
+document.addEventListener('visibilitychange', () => { if (document.hidden) sndMute(); });
+$('snd').setAttribute('aria-pressed', sndOn);
+$('snd').onclick = () => { sndOn = !sndOn; try { localStorage.setItem('vxl-tieng', sndOn ? '1' : '0'); } catch { /* không lưu được cũng không sao */ } $('snd').setAttribute('aria-pressed', sndOn); if (sndOn) sndStart(); else sndMute(); };
+function buzz(dt) {
+  const n = kit.bze, a = Math.min(bzc, cpu.cyc), b = cpu.cyc > a ? kit.buz.take(a, cpu.cyc) : 0; kit.bze = 0; bzc = cpu.cyc; if (!sound) return;
+  const t = sound.c.currentTime; if (!(sndOn && kit.power && running && b > .02)) return sndMute();
+  sound.o.frequency.setValueAtTime(n > 1 ? Math.min(12000, n / Math.max(dt, .001)) : 2300, t); sound.g.gain.setTargetAtTime(.12, t, .002);
+}
 function tick(ts) {
   const dt = Math.min(50, ts - last || 16) / 1000; last = ts;
   if (kit.power && running) { const goal = cpu.cyc + dt * cpu.hz * speed, c0 = cpu.cyc, t0 = performance.now(); while (cpu.cyc < goal) { if (cpu.run(Math.min(goal, cpu.cyc + 24000))) { go(false); say(cpu.skip >= 0 ? `Dừng tại breakpoint, dòng ${curLine}.` : 'Dừng tại lệnh BREAK.'); break; } if (performance.now() - t0 > 22) break; } sc += cpu.cyc - c0; st += dt * cpu.hz * speed; kit.frame(cpu.cyc); }
   lamps(false); if (!kit.power) for (const l of all) l.v *= .6; view.draw({ reset }); if (tab.inst === 'scope' && (kit.power || scr.dirty)) { if (running || scr.dirty) drawScope(); scr.dirty = false; }
   if (rxd && ts - lr > 60) { lr = ts; drawRx(); } if (tab.inst === 'vom' && ts - lv > 260) { lv = ts; vom(); } if (tab.inst === 'env' && $('rpm')) envLive(); if (tab.inst === 'mod') modLive(); if (tab.code === 'reg' && running && ts - ls > 160) { ls = ts; regs(); }
-  if (sound) { const f = kit.bze / Math.max(dt, .001), b = kit.buz.take(cpu.cyc - dt * cpu.hz, cpu.cyc); kit.bze = 0; sound.g.gain.value = kit.power && running && b > .05 ? .05 : 0; sound.o.frequency.value = f > 60 ? Math.min(12000, f) : 2300; }
+  buzz(dt);
   if (ts - ld > 500) { ld = ts; diag(); if (cur && !act) say(describe(cur)); if (st > 0) eff = sc / st; sc = st = 0; $('stat').textContent = !kit.power ? 'Kit tắt nguồn' : running ? `${((cpu.cyc - cyc0) / cpu.hz).toFixed(1).replace('.', ',')} s · ${Math.min(100, Math.round(eff * 100))}% tốc độ` : 'Đang dừng'; }
   requestAnimationFrame(tick);
 }
