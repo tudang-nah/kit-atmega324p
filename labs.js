@@ -1438,5 +1438,5 @@ LOOP:
 function wires(spec) { // "J5>J37", "J5.0>J56.0", "J7.0>J13.0x4"
   const o = []; for (const s of spec) { const m = /^(\w+)(?:\.(\d))?>(\w+)(?:\.(\d))?(?:x(\d))?$/.exec(s), n = m[2] === undefined ? 8 : +(m[5] || 1), a = +(m[2] || 0), b = +(m[4] || 0); for (let i = 0; i < n; i++) if (!(m[1] === 'J5' || 1) || !(m[3] === 'J33' && b + i === 3)) o.push([`${m[1]}.${a + i}`, `${m[3]}.${b + i}`, n > 1 ? i : -1]); } return o;
 }
-root.LABS = { list: L, wires }; if (typeof module !== 'undefined') module.exports = root.LABS;
+root.LABS = { list: L, wires, lib: { HEAD, DELAY, LCD, UART, ADC } }; if (typeof module !== 'undefined') module.exports = root.LABS;
 })(typeof window !== 'undefined' ? window : globalThis);
