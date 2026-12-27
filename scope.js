@@ -5,7 +5,7 @@ const TB = [50e-9, 100e-9, 250e-9, 500e-9, 1e-6, 2.5e-6, 5e-6, 10e-6, 25e-6, 50e
 const si = (v, u, d = 3) => { if (!isFinite(v)) return '---'; const a = Math.abs(v); const [k, p] = a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'k'] : a >= 1 || a === 0 ? [1, ''] : a >= 1e-3 ? [1e-3, 'm'] : a >= 1e-6 ? [1e-6, 'µ'] : [1e-9, 'n']; const x = v / k; return (Math.abs(x) >= 100 ? x.toFixed(Math.max(0, d - 2)) : Math.abs(x) >= 10 ? x.toFixed(d - 1) : x.toFixed(d)).replace('.', ',') + ' ' + p + u; };
 class Scope {
   constructor(cv, kit) { this.cv = cv; this.g = cv.getContext('2d'); this.k = kit; this.def(); this.froz = null; this.hold = null; this.meas = {}; }
-  def() { this.run = true; this.ch = [{ on: true, v: 4, pos: 0 }, { on: false, v: 4, pos: -3 }]; this.tb = 11; this.h = 0; this.trig = { src: 0, lvl: 2.5, slope: 1, mode: 'auto' }; this.single = false; this.cur = false; this.cx = [0.3, 0.7]; this.last = null; this.state = 'Auto'; }
+  def() { this.run = true; this.ch = [{ on: true, v: 4, pos: 0 }, { on: false, v: 4, pos: -3 }]; this.tb = 11; this.h = 0; this.trig = { src: 0, lvl: 2.5, slope: 1, mode: 'auto' }; this.single = false; this.cur = false; this.cx = [0.3, 0.7]; this.last = null; this.state = 'Auto'; this.fft = false; this.sp = null; }
   hz() { return this.k.cpu.hz; }
   src(i) { return this.froz ? this.froz[i] : this.k.pr[i ? 'ch2' : 'ch1']; }
   stop() { if (this.froz) return; this.froz = ['ch1', 'ch2'].map(n => { const p = this.k.pr[n]; return { T: p.T.slice(), V: p.V.slice(), n: p.n, v: p.v, pin: p.pin }; }); this.fnow = this.k.cpu.cyc; }
@@ -16,7 +16,29 @@ class Scope {
     const p = this.src(this.trig.src), L = this.trig.lvl, up = this.trig.slope, tail = W * (0.5 - this.h / 10); let i = this.find(p, now - tail); const lo = Math.max(1, p.n - NB + 1); let c = 0;
     for (; i >= lo && c < 60000; i--, c++) { const a = p.V[(i - 1) & M], b = p.V[i & M]; if (a !== a || b !== b) continue; if (up ? a < L && b >= L : a > L && b <= L) return p.T[i & M]; } return null;
   }
+  // phổ của một kênh: lấy mẫu dạng sóng, cửa sổ Hann, FFT 16384 điểm; trục tần số 0..5/(thời gian/ô)
+  spectrum(c) {
+    const t = performance.now(), key = c + '|' + this.tb + '|' + !!this.froz; if (this.sp && this.sp.key === key && (this.froz || t - this.sp.t < 120)) return this.sp;
+    const N = 16384, span = 5 / TB[this.tb], fs = 10.24 * span, hz = this.hz(), p = this.src(c), now = this.froz ? this.fnow : this.k.cpu.cyc, dt = hz / fs, x = new Float64Array(N), y = new Float64Array(N), a0 = Math.max(0, p.n - NB), t0 = now - N * dt; let n0 = 0; if (p.n > a0) n0 = Math.min(N - 256, Math.max(0, Math.ceil((p.T[a0 & M] - t0) / dt)));
+    let k = this.find(p, t0 + n0 * dt), v = k >= a0 ? p.V[k & M] : 0; if (v !== v) v = 0; let pos = t0 + n0 * dt;
+    for (let i = n0; i < N; i++) { const e = t0 + (i + 1) * dt; let s = 0; while (k + 1 < p.n && p.T[(k + 1) & M] <= e) { k++; const q = Math.max(pos, p.T[k & M]); s += v * (q - pos); pos = q; v = p.V[k & M]; if (v !== v) v = 0; } s += v * (e - pos); pos = e; x[i] = s / dt; }
+    let sw = 0, m = 0; const L = N - n0, w = i => 0.5 - 0.5 * Math.cos(2 * Math.PI * (i - n0) / L); for (let i = n0; i < N; i++) { sw += w(i); m += w(i) * x[i]; } m /= sw; for (let i = n0; i < N; i++) x[i] = (x[i] - m) * w(i);
+    for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { const q = x[i]; x[i] = x[j]; x[j] = q; } }
+    for (let l = 2; l <= N; l <<= 1) { const h = l >> 1, an = -2 * Math.PI / l, wr = Math.cos(an), wi = Math.sin(an); for (let i = 0; i < N; i += l) { let r = 1, u = 0; for (let j = i; j < i + h; j++) { const a = x[j + h] * r - y[j + h] * u, b = x[j + h] * u + y[j + h] * r; x[j + h] = x[j] - a; y[j + h] = y[j] - b; x[j] += a; y[j] += b; const q = r * wr - u * wi; u = r * wi + u * wr; r = q; } } }
+    const nb = Math.floor(N * span / fs), db = new Float32Array(nb + 2); let pk = 0, pv = -200; for (let i = 0; i < nb + 2; i++) { const z = Math.PI * i / N, g = z ? Math.sin(z) / z : 1; db[i] = 20 * Math.log10(Math.hypot(x[i], y[i]) * Math.SQRT2 / sw / g + 1e-7); if (i > 1 && i < nb && db[i] > pv) { pv = db[i]; pk = i; } }
+    let f = 0; if (pv > -50) { const a = db[pk - 1], b = db[pk], c2 = db[pk + 1], d = (a - c2) / (2 * (a - 2 * b + c2)) || 0; f = (pk + d) * fs / N; pv = b - (a - c2) * d / 4; } return this.sp = { key, t, db, nb, f, v: pv, span };
+  }
+  renderFft() {
+    const { cv, g } = this, W = cv.width, H = cv.height, Tt = 22, B = 40, h = H - Tt - B, dx = W / 10, dy = h / 8, c = this.trig.src, S = this.spectrum(c), col = c ? '#35c3ff' : '#ffe11a', Y = d => Tt + (20 - d) / 80 * h, fz = Math.max(11, Math.min(15, 12 * W / 620));
+    g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H); g.strokeStyle = '#2c343c'; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= 10; i++) { g.moveTo(Math.round(i * dx) + .5, Tt); g.lineTo(Math.round(i * dx) + .5, Tt + h); } for (let i = 0; i <= 8; i++) { g.moveTo(0, Math.round(Tt + i * dy) + .5); g.lineTo(W, Math.round(Tt + i * dy) + .5); } g.stroke();
+    g.save(); g.beginPath(); g.rect(0, Tt, W, h); g.clip(); g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); for (let x = 0; x < W; x++) { const a = Math.floor(x / W * S.nb), b = Math.max(a + 1, Math.ceil((x + 1) / W * S.nb)); let m = -66 + Math.random() * 4; for (let i = a; i < b; i++) if (S.db[i] > m) m = S.db[i]; x ? g.lineTo(x, Y(m)) : g.moveTo(x, Y(m)); } g.stroke(); g.restore();
+    g.font = `600 ${fz}px "Be Vietnam Pro",sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = this.run ? '#4ade80' : '#ff5a4a'; g.fillText('● FFT ' + (this.run ? 'Run' : 'Stop'), 6, 11); g.fillStyle = '#9aa7b5'; g.textAlign = 'right'; g.fillText('Hann, trên cùng = 20 dBV', W - 6, 11);
+    const y1 = H - B + 11, y2 = H - 9; g.textAlign = 'left'; g.fillStyle = col; g.fillText(`CH${c + 1}  10 dB/ô`, 6, y1); g.fillStyle = '#e7edf3'; g.fillText(`${si(S.span / 10, 'Hz', 2)}/ô`, W * 0.46, y1); g.textAlign = 'right'; g.fillText(S.f ? `Đỉnh ${si(S.f, 'Hz')}, ${S.v.toFixed(1).replace('.', ',')} dBV` : 'Không có đỉnh', W - 6, y2); g.textAlign = 'left';
+    if (this.cur) { g.strokeStyle = '#fff'; g.setLineDash([5, 4]); g.lineWidth = 1; this.cx.forEach(x => { g.beginPath(); g.moveTo(x * W, Tt); g.lineTo(x * W, Tt + h); g.stroke(); }); g.setLineDash([]); g.fillStyle = '#fff'; g.fillText(this.cx.map((x, i) => `f${i + 1} ${si(x * S.span, 'Hz')}`).join('   '), 6, y2); }
+    this.meas = this.measure(c);
+  }
   render() {
+    if (this.fft) { this.renderFft(); return; }
     const { cv, g } = this, W = cv.width, H = cv.height, now = this.froz ? this.fnow : this.k.cpu.cyc, win = TB[this.tb] * 10 * this.hz(), pw = this.k.power || true; const roll = TB[this.tb] >= 0.1 && this.trig.mode === 'auto'; let t0 = null; const lead = win * (0.5 + this.h / 10);
     if (this.froz && this.last !== null) t0 = this.last - lead;
     else { const tr = roll ? null : this.trigger(now, win); if (tr !== null && (this.trig.mode !== 'auto' || now - tr < Math.max(2 * win, 0.15 * this.hz()))) { this.last = tr; t0 = tr - lead; this.state = 'Trig’d'; if (this.single && now - tr >= win * 0.5) { this.single = false; this.go(false); this.state = 'Stop'; this.onStop && this.onStop(); } } else if (this.trig.mode === 'auto') { this.last = null; t0 = now - win; this.state = roll ? 'Roll' : 'Auto'; } else { this.state = 'Ready'; if (this.last !== null) t0 = this.last - lead; } }
